@@ -1,0 +1,14 @@
+{
+  "name": "trafficdig",
+  "owner": {
+    "name": "TrafficDig"
+  },
+  "plugins": [
+    {
+      "name": "trafficdig",
+      "source": "./",
+      "description": "Website traffic research via live Pro MCP, published guides, new-site discovery and free offline SEO checks.",
+      "version": "1.0.1"
+    }
+  ]
+}

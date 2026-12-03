@@ -1,0 +1,46 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.GoogleInside/trafficdig",
+  "description": "Live Pro MCP server for website traffic analysis, competitor research and new websites discovery.",
+  "version": "1.0.0",
+  "repository": {
+    "url": "https://github.com/GoogleInside/trafficdig",
+    "source": "github"
+  },
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://trafficdig.com/mcp/{trafficdig_token}",
+      "variables": {
+        "trafficdig_token": {
+          "description": "Personal Pro MCP key; setup: https://trafficdig.com/en/mcp (中文 https://trafficdig.com/zh/mcp)",
+          "isRequired": true,
+          "isSecret": true
+        }
+      }
+    }
+  ],
+  "websiteUrl": "https://trafficdig.com/en/mcp",
+  "_meta": {
+    "io.modelcontextprotocol.registry/publisher-provided": {
+      "keywords": [
+        "website-traffic-checker",
+        "website-traffic-analysis",
+        "competitor-traffic-analysis",
+        "new-websites",
+        "similarweb-alternative",
+        "mcp",
+        "seo-checker",
+        "网站流量查询",
+        "网站流量分析",
+        "竞品流量",
+        "新网站发现",
+        "SEO体检"
+      ],
+      "documentation": {
+        "en": "https://trafficdig.com/en/guides",
+        "zh": "https://trafficdig.com/zh/guides"
+      }
+    }
+  }
+}

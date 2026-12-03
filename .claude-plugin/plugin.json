@@ -1,0 +1,33 @@
+{
+  "name": "trafficdig",
+  "version": "1.0.1",
+  "description": "Website traffic checker and competitor analysis via live Pro MCP, published research guides, new websites discovery, and a free offline SEO checker.",
+  "homepage": "https://trafficdig.com/en/mcp",
+  "repository": "https://github.com/GoogleInside/trafficdig",
+  "license": "MIT",
+  "skills": "./skills/",
+  "mcpServers": "./.mcp.json",
+  "userConfig": {
+    "trafficdig_token": {
+      "type": "string",
+      "title": "TrafficDig personal MCP key",
+      "description": "Follow https://trafficdig.com/en/mcp (中文 https://trafficdig.com/zh/mcp) to create a Pro personal MCP key in Account → MCP access.",
+      "sensitive": true,
+      "required": true
+    }
+  },
+  "keywords": [
+    "website-traffic-checker",
+    "website-traffic-analysis",
+    "competitor-traffic-analysis",
+    "new-websites",
+    "similarweb-alternative",
+    "seo-checker",
+    "mcp",
+    "网站流量查询",
+    "网站流量分析",
+    "竞品流量",
+    "新网站发现",
+    "SEO体检"
+  ]
+}

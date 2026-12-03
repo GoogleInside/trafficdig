@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "trafficdig": {
+      "type": "http",
+      "url": "https://trafficdig.com/mcp/${user_config.trafficdig_token}"
+    }
+  }
+}

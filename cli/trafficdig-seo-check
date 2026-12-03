@@ -1,0 +1,141 @@
+#!/usr/bin/env python3
+"""Read-only, dependency-free HTML SEO checks. No JavaScript execution."""
+import argparse
+import json
+from pathlib import Path
+import sys
+from html.parser import HTMLParser
+from urllib.parse import urljoin, urlsplit, unquote
+from urllib.request import Request, urlopen
+from urllib.robotparser import RobotFileParser
+import xml.etree.ElementTree as ET
+
+MAX_BYTES = 5 * 1024 * 1024
+
+class Page(HTMLParser):
+    def __init__(self, text):
+        super().__init__(convert_charrefs=True)
+        self.title = ''; self.h1 = []; self.meta = {}; self.links = []
+        self.images = []; self.anchors = []; self.ld = []; self.active = None
+        self.buf = ''; self.base = None
+        self.feed(text)
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        if tag == 'base' and self.base is None: self.base = a.get('href')
+        if tag == 'meta': self.meta[a.get('name', a.get('property', '')).lower()] = a.get('content', '')
+        if tag == 'link': self.links.append(a)
+        if tag == 'img': self.images.append(a)
+        if tag == 'a' and a.get('href'): self.anchors.append(a['href'])
+        if tag in ('title', 'h1') or (tag == 'script' and a.get('type', '').lower() == 'application/ld+json'):
+            self.active = tag; self.buf = ''
+    def handle_data(self, data):
+        if self.active: self.buf += data
+    def handle_endtag(self, tag):
+        if tag != self.active: return
+        if tag == 'title': self.title = self.buf.strip()
+        elif tag == 'h1': self.h1.append(self.buf.strip())
+        else: self.ld.append(self.buf)
+        self.active = None
+
+def audit(target, max_pages=50, timeout=15):
+    remote = urlsplit(target).scheme in ('http', 'https')
+    root = None if remote else Path(target).resolve()
+    if root is not None and not root.is_dir(): raise ValueError('Local target must be an HTML directory')
+    if remote and not urlsplit(target).path: target += '/'
+    origin = target if remote else 'https://local.invalid/'
+    findings = []; pages = {}; documents = {}
+    def issue(source, check, advice): findings.append(dict(source=source, check=check, advice=advice))
+    def load(url):
+        if url in documents: return documents[url]
+        if remote:
+            if urlsplit(url).scheme not in ('http', 'https'): raise ValueError('Only HTTP(S) resources are supported')
+            req = Request(url, headers={'User-Agent': 'TrafficDig-SEO-Check/1.0'})
+            with urlopen(req, timeout=timeout) as r:
+                data = r.read(MAX_BYTES + 1)
+                if len(data) > MAX_BYTES: raise ValueError('Resource exceeds 5 MiB')
+                value = (data.decode(r.headers.get_content_charset() or 'utf-8', errors='replace'), r.headers)
+        else:
+            path = (root / unquote(urlsplit(url).path).lstrip('/')).resolve()
+            if not path.is_relative_to(root): raise ValueError('Path leaves local directory')
+            if path.is_dir(): path /= 'index.html'
+            if path.stat().st_size > MAX_BYTES: raise ValueError('Resource exceeds 5 MiB')
+            value = (path.read_text(encoding='utf-8'), {})
+        documents[url] = value
+        return value
+    sources = [target] if remote else [origin + p.relative_to(root).as_posix() for p in sorted(root.rglob('*.html'))]
+    if len(sources) > max_pages: issue(target, 'scan_limit', 'Increase --max-pages to include all local HTML files.')
+    def label(url): return url if remote else str(root / unquote(urlsplit(url).path).lstrip('/'))
+    for url in sources[:max_pages]:
+        try:
+            text, headers = load(url); p = Page(text); pages[url] = p
+        except (OSError, ValueError) as e:
+            issue(label(url), 'fetch', str(e)); continue
+        src = label(url)
+        if not 10 <= len(p.title) <= 60: issue(src, 'title', 'Use a descriptive title, typically 10–60 characters (heuristic).')
+        if not 50 <= len(p.meta.get('description', '')) <= 160: issue(src, 'description', 'Write a useful description, typically 50–160 characters (heuristic).')
+        if len(p.h1) != 1 or not p.h1[0]: issue(src, 'h1', 'Provide one clear, nonempty primary heading.')
+        canon = [a.get('href', '') for a in p.links if 'canonical' in a.get('rel', '').lower().split()]
+        if len(canon) != 1 or urlsplit(canon[0]).scheme not in ('http', 'https'): issue(src, 'canonical', 'Set exactly one absolute HTTP(S) canonical URL.')
+        robots = p.meta.get('robots', '') + ',' + headers.get('X-Robots-Tag', '')
+        if 'noindex' in robots.lower(): issue(src, 'noindex', 'Remove noindex only if this page should be indexed.')
+        for key in ('og:title', 'og:description', 'og:image', 'og:url', 'twitter:card'):
+            if not p.meta.get(key): issue(src, 'social', 'Add ' + key + ' metadata for link previews.')
+        for raw in p.ld:
+            try: json.loads(raw)
+            except ValueError: issue(src, 'json_ld', 'Fix invalid JSON in application/ld+json; syntax alone does not validate schema semantics.')
+        if any('alt' not in a for a in p.images): issue(src, 'image_alt', 'Add meaningful alt text, or alt="" for decorative images.')
+        base = urljoin(url, p.base or '')
+        internal = [urljoin(base, a) for a in p.anchors if urlsplit(urljoin(base, a)).netloc == urlsplit(url).netloc]
+        if not internal: issue(src, 'internal_links', 'Add relevant crawlable internal links.')
+        if not remote:
+            for link in set(internal):
+                try: load(link)
+                except (OSError, ValueError): issue(src, 'broken_internal_link', 'Fix local link: ' + link)
+    # Check direct alternates only; never recursively crawl a website.
+    for url, p in list(pages.items()):
+        for a in p.links:
+            if 'alternate' not in a.get('rel', '').split() or not a.get('hreflang'): continue
+            other = urljoin(urljoin(url, p.base or ''), a.get('href', ''))
+            try:
+                q = pages.get(other) or Page(load(other)[0])
+                backs = [urljoin(other, b.get('href', '')) for b in q.links if b.get('hreflang') and 'alternate' in b.get('rel', '').split()]
+                if url not in backs: issue(label(url), 'hreflang', 'Add reciprocal hreflang from ' + label(other))
+            except (OSError, ValueError): issue(label(url), 'hreflang', 'Make alternate reachable: ' + label(other))
+    site = urljoin(origin, '/')
+    try:
+        robots, _ = load(urljoin(site, 'robots.txt'))
+        rp = RobotFileParser(); rp.parse(robots.splitlines())
+        for url in pages:
+            if not rp.can_fetch('*', url): issue(label(url), 'robots', 'Review robots.txt blocking this page.')
+        maps = [line.split(':', 1)[1].strip() for line in robots.splitlines() if line.lower().startswith('sitemap:')]
+    except (OSError, ValueError) as e:
+        maps = []; issue(label(urljoin(site, 'robots.txt')), 'robots', 'Could not read robots.txt (' + str(e) + '); verify availability. Absence alone does not prevent indexing.')
+    maps = maps or [urljoin(site, 'sitemap.xml')]
+    sitemap_entries = 0
+    for sm in maps[:10]:
+        try:
+            tree = ET.fromstring(load(sm)[0]); locs = [n.text for n in tree.iter() if n.tag.split('}')[-1] == 'loc' and n.text]
+            sitemap_entries += len(locs)
+            if tree.tag.split('}')[-1] not in ('urlset', 'sitemapindex') or not locs: issue(label(sm), 'sitemap', 'Provide a nonempty urlset or sitemapindex.')
+        except (OSError, ValueError, ET.ParseError) as e: issue(label(sm), 'sitemap', 'Could not validate sitemap (' + str(e) + '); provide reachable, valid XML.')
+    try:
+        if not load(urljoin(site, 'llms.txt'))[0].strip(): raise ValueError('empty')
+    except (OSError, ValueError) as e: issue(label(urljoin(site, 'llms.txt')), 'llms_txt', 'Could not read llms.txt (' + str(e) + '). Optionally add llms.txt for AI-readable site context; it is not an indexing requirement.')
+    return dict(target=target, pages_checked=len(pages), sitemap_entries=sitemap_entries, findings=findings,
+                scope='Static HTML only; URL mode checks one page and its direct hreflang alternates. Sitemap indexes are counted, not recursively fetched. No JS, ranking score or traffic estimates.')
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument('target'); ap.add_argument('--json', action='store_true')
+    ap.add_argument('--max-pages', type=int, default=50); ap.add_argument('--timeout', type=float, default=15)
+    args = ap.parse_args()
+    if args.max_pages < 1 or args.timeout <= 0: ap.error('Limits must be positive')
+    try: result = audit(args.target, args.max_pages, args.timeout)
+    except (OSError, ValueError) as e: ap.exit(2, str(e) + '\n')
+    if args.json: print(json.dumps(result, ensure_ascii=False, indent=2))
+    else:
+        print(f"Checked {result['pages_checked']} pages; {result['sitemap_entries']} sitemap entries")
+        for f in result['findings']: print(f"{f['source']} [{f['check']}] {f['advice']}")
+        print(result['scope'])
+    return 1 if result['findings'] else 0
+if __name__ == '__main__': sys.exit(main())
