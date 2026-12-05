@@ -54,14 +54,14 @@ Directory mode reads local files only and checks local link targets. URL mode re
 
 Use `skills/trafficdig/` in any client supporting Agent Skills. The short entry routes to traffic research, new-site discovery or SEO checks. [Skill guide](skills/trafficdig/docs/index.html).
 
-For a local Claude Code installation from this checkout:
+Install the Claude Code plugin from GitHub:
 
 ```text
-/plugin marketplace add .
+/plugin marketplace add GoogleInside/trafficdig
 /plugin install trafficdig@trafficdig
 ```
 
-The GitHub repository URL is reserved for `https://github.com/GoogleInside/trafficdig`; it has not been created or published by this task. Local checkout instructions work before publication. The plugin supplies `.mcp.json` and requests a sensitive `trafficdig_token` setting. Configure it in your client's protected settings; do not commit a real key. Hosts differ in userConfig support; if substitution is unavailable, configure the remote MCP connection directly using the client's credential storage. The free CLI works without enabling the authenticated plugin.
+From a local checkout, use `/plugin marketplace add .` instead. The plugin supplies `.mcp.json` and requests a sensitive `trafficdig_token` setting. Configure it in your client's protected settings; do not commit a real key. Hosts differ in userConfig support; if substitution is unavailable, configure the remote MCP connection directly using the client's credential storage. The free CLI works without enabling the authenticated plugin.
 
 ## Connect hosted MCP
 

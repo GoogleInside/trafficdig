@@ -54,14 +54,14 @@ python3 -m unittest discover -s tests -v
 
 支持 Agent Skills 的客户端可加载 `skills/trafficdig/`。入口按流量研究、新网站发现、SEO 体检读取对应说明。[使用文档](skills/trafficdig/docs/index.html)。
 
-在当前本地仓库安装 Claude Code 插件：
+从 GitHub 安装 Claude Code 插件：
 
 ```text
-/plugin marketplace add .
+/plugin marketplace add GoogleInside/trafficdig
 /plugin install trafficdig@trafficdig
 ```
 
-预定仓库地址为 `https://github.com/GoogleInside/trafficdig`，本任务没有创建或发布远端。插件提供 `.mcp.json` 并声明敏感配置 `trafficdig_token`。在客户端受保护设置中填写，不提交真实密钥。各客户端对 userConfig 支持不同；不支持替换时，用客户端凭据存储直接配置远程 MCP。免费 CLI 无需启用认证插件。
+在本地克隆的仓库里，也可以改用 `/plugin marketplace add .`。插件提供 `.mcp.json` 并声明敏感配置 `trafficdig_token`。在客户端受保护设置中填写，不提交真实密钥。各客户端对 userConfig 支持不同；不支持替换时，用客户端凭据存储直接配置远程 MCP。免费 CLI 无需启用认证插件。
 
 ## MCP 接入
 
